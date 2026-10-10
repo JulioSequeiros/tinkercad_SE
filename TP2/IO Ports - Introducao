@@ -30,8 +30,12 @@ estas funções e os registos referidos na secção 14.2.1 do datasheet?
 no Moodle, e determine quais os registos afetados pela execução do código
 abaixo. Quais os valores configurados em cada registo?
 
-    - Pino 13 = PB5 (porto B, bit 5)
-    - Pino 7  = PD7 (porto D, bit 7)
+    - O pino digital 13 do Arduino é o pino físico 19 do chip (PB5);
+    - O pino digital 7 do Arduino é o pino físico 13 do chip (PD7).
+
+    pinMode(13, OUTPUT) -> DDRB  = 0b00100000
+    pinMode(7, INPUT)   -> DDRD  = 0b00000000
+                           PORTD = 0b00000000
 
 5) Crie um circuito no Tinkercad e confirme a sua resposta enviando o valor dos
 registos para a consola através da porta série. Troque o input para output e
@@ -51,3 +55,6 @@ comente o resultado.
     Se o botão for premido, o pino fica ligado a 5V enquanto o MCU o força
     a 0V. Isso é um curto-circuito que pode danificar o pino.
     Por isso, um pino ligado a um botão deve estar sempre configurado como entrada.
+
+    circuito que fiz:
+    https://www.tinkercad.com/things/3CjFfN3ZHsq/editel?returnTo=%2Fdashboard%2Fdesigns%2Fcircuits&sharecode=AKA7BRBk1hOlaMkjpyGPpbKeHgJm5rG5QQoFkWqI4Jo
