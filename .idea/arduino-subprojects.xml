@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="SubprojectSettingsState">
+    <option name="configs">
+      <map>
+        <entry key="TP1">
+          <value>
+            <SubprojectConfig>
+              <option name="backendId" value="arduino-cli" />
+              <option name="boardTarget" value="esp32" />
+            </SubprojectConfig>
+          </value>
+        </entry>
+      </map>
+    </option>
+  </component>
+</project>
