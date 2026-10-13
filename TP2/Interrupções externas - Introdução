@@ -5,7 +5,7 @@ MCU ?
     - 2 interrupções externas dedicadas: INT0 e INT1.
         Podem ser ativadas por nível baixo, por qualquer mudança,
         por flanco descendente ou por flanco ascendente.
-      - 23 interrupções por mudança de pino: PCINT0 a PCINT23.
+    - 23 interrupções por mudança de pino: PCINT0 a PCINT23.
         Estão agrupadas em 3 vetores (PCINT0, PCINT1 e PCINT2) e só
         detetam mudanças de estado.
 

@@ -3,8 +3,8 @@
   <component name="ArduinoSettingsState">
     <option name="espIdfPath" value="$USER_HOME$/esp/esp-idf" />
     <option name="pythonPath" value="$USER_HOME$/.espressif/python_env/idf5.3_py3.14_env/bin/python" />
-    <option name="comPort" value="COM1" />
-    <option name="serialPort" value="COM1" />
+    <option name="comPort" value="ttyS15" />
+    <option name="serialPort" value="ttyS15" />
     <option name="activeBackend" value="arduino-cli" />
   </component>
 </project>
