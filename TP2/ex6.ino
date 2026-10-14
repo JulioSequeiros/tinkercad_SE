@@ -3,7 +3,6 @@
 // Ficha Prática 2 ex.6
 //
 //////////////////////////////////////////////////////////////////////////////
-
 #include <avr/interrupt.h>
 
 #define Led 13
@@ -24,9 +23,9 @@ void initExternalInt(){
     noInterrupts(); // desliga as interrupcoes globais durante a configuracao
 
     // EICRA define o tipo de evento que gera a interrupcao.
-    bitWrite(EICRA, ISC01, 1); // INT0 flanco ascendente
+    bitWrite(EICRA, ISC01, 1); // INT0
     bitWrite(EICRA, ISC00, 1);
-    bitWrite(EICRA, ISC11, 1); // INT1 flanco ascendente
+    bitWrite(EICRA, ISC11, 1); // INT1
     bitWrite(EICRA, ISC10, 1);
 
     // EIFR: limpa flags de interrupcao pendentes,

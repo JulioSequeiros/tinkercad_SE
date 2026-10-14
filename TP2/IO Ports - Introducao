@@ -41,8 +41,8 @@ abaixo. Quais os valores configurados em cada registo?
 registos para a consola através da porta série. Troque o input para output e
 comente o resultado.
 
-    Resultado (o BIN não mostra os zeros à esquerda):
-      DDRB = 100000
+    Resultado:
+      DDRB = 0b00100000
       DDRD = 0
       PORTD = 0
 
