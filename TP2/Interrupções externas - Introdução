@@ -5,7 +5,7 @@ MCU ?
     - 2 interrupções externas dedicadas: INT0 e INT1.
         Podem ser ativadas por nível baixo, por qualquer mudança,
         por flanco descendente ou por flanco ascendente.
-    - 23 interrupções por mudança de pino: PCINT0 a PCINT23.
+    - 23 pinos de interrupções por mudança de pino: PCINT0 a PCINT23.
         Estão agrupadas em 3 vetores (PCINT0, PCINT1 e PCINT2) e só
         detetam mudanças de estado.
 
@@ -15,7 +15,8 @@ MCU que podem ser usados para despoletar uma interrupção externa no MCU.
    - INT0 -> PD2
    - INT1 -> PD3
    - PCINT0-7   -> PB0-PB7
-   - PCINT8-14  -> PC0-PC6
+   - PCINT8-13  -> PC0-PC5
+   - PCINT14 -> PC6 (RESET; só funciona como pino se o RESET estiver desativado)
    - PCINT16-23 -> PD0-PD7
 
 3) Consulte o documento com o mapeamento dos pinos do Arduino disponível no

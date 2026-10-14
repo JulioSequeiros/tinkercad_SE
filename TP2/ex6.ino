@@ -33,7 +33,7 @@ void initExternalInt(){
     bitWrite(EIFR, INTF0, 1);
     bitWrite(EIFR, INTF1, 1);
 
-    bitWrite(EIMSK, INT0, 1); // ativa a interrupcao INTO
+    bitWrite(EIMSK, INT0, 1); // ativa a interrupcao INT0
     bitWrite(EIMSK, INT1, 1); // ativa a interrupcao INT1
 
     interrupts(); //volta a ligar as interrupcoes globais

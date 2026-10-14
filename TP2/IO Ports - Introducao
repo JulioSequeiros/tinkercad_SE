@@ -3,7 +3,7 @@ disponíveis no MCU ?
 
     O MCU tem 3 portos e 23 pinos de I/O no total:
       - PORT B: PB0-PB7 (8 pinos)
-      - PORT C: PC0-PC5 (7 pinos) o PC6 é o RESET
+      - PORT C: PC0-PC6 (7 pinos), em que o PC6 também é o pino de RESET
       - PORT D: PD0-PD7 (8 pinos)
 
 2) O modo de operação dos portos I/O encontra-se descrito na secção 14,
@@ -15,14 +15,15 @@ registos?
       - DDRx : define a direção do pino (1 = saída, 0 = entrada).
       - PORTx: num pino de saída escreve o valor (1 = HIGH, 0 = LOW).
                Num pino de entrada liga (1) ou desliga (0) o pull-up interno.
-      - PINx : lê o estado real do pino.
+      - PINx : lê o estado real do pino, se escrever 1 num bit do PINx faz
+               toggle do pino
 
 3) Aceda a https://www.arduino.cc/reference/en/ e consulte a documentação das
 funções digitalRead(), digitalWrite(), pinMode(). Encontra alguma relação entre
 estas funções e os registos referidos na secção 14.2.1 do datasheet?
 
     Sim, estas funções mexem diretamente nesses registos:
-      - pinMode()      -> escreve em DDRx (e em PORTx, para o pull-up)
+      - pinMode()      -> escreve em DDRx e tambem no PORTx, para o pull-up
       - digitalWrite() -> escreve em PORTx
       - digitalRead()  -> lê PINx
 

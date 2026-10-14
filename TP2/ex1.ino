@@ -25,7 +25,7 @@ const unsigned long Interval = 5000;
 
 ////////////////////////////////////////////////////////////////
 //  LedsInit - Configura os pinos dos LEDs como outputs utilizando
-//  os registo de DDRx, a que permite defir os bits do pinos 13(PB5), 12(PB4) e 11(PB3) a 1 (OUTPUT)
+//  os registo de DDRx, a que permite definir os bits do pinos 13(PB5), 12(PB4) e 11(PB3) a 1 (OUTPUT)
 ////////////////////////////////////////////////////////////////
 void LedsInit() {
     pinMode(Led1, OUTPUT);
@@ -35,7 +35,7 @@ void LedsInit() {
 }
 
 ////////////////////////////////////////////////////////////////
-//  BtnsInit - Configura os pinos dos botões como outputs utilizando
+//  BtnsInit - Configura os pinos dos botões como inputs utilizando
 //  os registo de DDRx, a que permite defir os bits dos pinos 8(PB0), 9(PB1) e 10(PB2) a 0 (INPUT)
 ////////////////////////////////////////////////////////////////
 void BtnsInit() {
@@ -46,7 +46,7 @@ void BtnsInit() {
 
 ////////////////////////////////////////////////////////////////
 //  ReadButons - Lê os botões e devolve qual está pressionado (1, 2 ou 3),
-//  ou 0 se nenhum estiver pressionado, utiliza os reigisto PINx que permite
+//  ou 0 se nenhum estiver pressionado, utiliza os registo PINx que permite
 //  a leitura dos bits dos pinos 8(PB0), 9(PB1) e 10(PB2)
 ////////////////////////////////////////////////////////////////
 int ReadButons() {
@@ -64,7 +64,7 @@ int ReadButons() {
 ////////////////////////////////////////////////////////////////
 void UpdateLeds(int NumLEDsOn) {
     digitalWrite(Led1, NumLEDsOn >= 1 ? HIGH : LOW); // btn1 -> 100 | acende so o led do pino 13 (PB5)
-    digitalWrite(Led2, NumLEDsOn >= 2 ? HIGH : LOW); // btn2 -> 110 | acende os leds dos pinos 13 (PB5) e 12 (PB5)
+    digitalWrite(Led2, NumLEDsOn >= 2 ? HIGH : LOW); // btn2 -> 110 | acende os leds dos pinos 13 (PB5) e 12 (PB4)
     digitalWrite(Led3, NumLEDsOn >= 3 ? HIGH : LOW); // btn3 -> 111 | acende os leds dos pinos 11 (PB3),12 (PB4) e 13 (PB5)
 }
 

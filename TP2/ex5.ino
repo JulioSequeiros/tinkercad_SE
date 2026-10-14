@@ -84,7 +84,7 @@ void initExternalInt() {
     bitWrite(EIFR, INTF0, 1); // limpa flag pendente (escreve-se 1 para limpar)
     bitWrite(EIFR, INTF1, 1); // limpa flag pendente (escreve-se 1 para limpar)
 
-    bitWrite(EIMSK, INT0, 1); // ativa a interrupcao INTO e INT1
+    bitWrite(EIMSK, INT0, 1); // ativa a interrupcao INT0 e INT1
     bitWrite(EIMSK, INT1, 1);
 
     interrupts();
@@ -95,7 +95,7 @@ ISR(INT0_vect) { //botao esquerdo
 }
 
 ISR(INT1_vect) { // botao direito
-    toggleReq = true;;
+    toggleReq = true;
 }
 
 void setup(){ 				// Função de Inicialização

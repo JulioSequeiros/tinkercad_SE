@@ -23,7 +23,7 @@ void initExternalInt() { // Configuração das interrupcoes externas
     bitWrite(EICRA, ISC00, 1);
 
     bitWrite(EIFR, INTF0, 1); // limpa flag pendente (escreve-se 1 para limpar)
-    bitWrite(EIMSK, INT0, 1); // ativa a interrupção INTO
+    bitWrite(EIMSK, INT0, 1); // ativa a interrupção INT0
 
     interrupts(); // Liga as interrupcoes globais
 }
