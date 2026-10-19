@@ -1,0 +1,63 @@
+1) Quantos Timers estao disponiveis no ATmega328?
+   3 Timers/Counters:
+   - Timer/Counter0 (8 bits)
+   - Timer/Counter1 (16 bits)
+   - Timer/Counter2 (8 bits, com suporte a oscilador assincrono)
+
+2) Qual o registo que pode ser usado para gerar uma interrupcao com origem no Timer1? (sec. 16.5)
+   O registo contador TCNT1 (TCNT1H:TCNT1L, 16 bits). Quando este conta alem do
+   valor maximo (0xFFFF -> 0x0000) e ativada a flag de overflow TOV1 (registo TIFR1).
+   Se a interrupcao estiver habilitada (bit TOIE1 em TIMSK1 e flag global I do SREG),
+   e despoletada a ISR TIMER1_OVF_vect.
+
+3) Em que situacao e que o bit TOV1 e ativado? (sec. 16.9.1 - Normal Mode)
+   No modo Normal o contador conta sempre em sentido ascendente. O bit TOV1 e
+   colocado a 1 no mesmo ciclo de relogio em que o TCNT1 passa de 0xFFFF para 0x0000
+   (overflow). E limpo por hardware ao executar a ISR, ou por software escrevendo
+   "1" no bit TOV1 do TIFR1 (no modo polling).
+
+4) O que e o Prescaler e para que serve? (sec. 17)
+   E um divisor de frequencia do relogio do sistema (clkI/O) que fornece ao Timer um
+   relogio mais lento: clkI/O/8, /64, /256 ou /1024 (alem de sem divisao, ou relogio
+   externo no pino T1). Serve para aumentar o periodo maximo que o timer consegue
+   medir antes de dar overflow (um timer de 16 bits a 16 MHz sem prescaler
+   so consegue 65536/16e6 = 4,096 ms).
+
+5) Valores dos registos para o Timer1 ter um periodo de overflow de 1 segundo
+   (clkI/O = 16 MHz):
+
+   Calculos:
+   - Prescaler = 1024  ->  f_timer = 16 000 000 / 1024 = 15 625 Hz
+                       ->  T_tick  = 64 us
+   - Para 1 s sao necessarios 15 625 ticks.
+   - O Timer1 faz overflow aos 65 536 ticks, logo o valor inicial e:
+         TCNT1 = 65536 - 15625 = 49911 = 0xC2F7
+
+   - TCCR1A (sec. 16.11.1)
+       TCCR1A = 0x00;   // WGM11:10 = 00 -> Normal Mode; OC1A/OC1B desligados
+
+   - TCCR1B (sec. 16.11.2, bits 2:0 - CS12:0 Clock Select)
+       CS12 = 1, CS11 = 0, CS10 = 1   (101 -> clkI/O/1024)
+       (WGM13:12 = 00 -> Normal Mode)
+       TCCR1B = 0x05;
+       bitWrite(TCCR1B, CS12, 1);
+       bitWrite(TCCR1B, CS11, 0);
+       bitWrite(TCCR1B, CS10, 1);
+
+   - TCNT1 (sec. 16.11.4)
+       TCNT1 = 49911;   // 0xC2F7  (= 65536 - 15625)
+       (tem de ser recarregado no inicio de cada periodo, p. ex. na ISR)
+
+   - TIMSK1 (sec. 16.11.8, bit 0 - TOIE1)
+       TOIE1 = 1  -> habilita a interrupcao de overflow do Timer1
+       bitWrite(TIMSK1, TOIE1, 1);     // (TIMSK1 = 0x01)
+       (em modo polling, TOIE1 = 0)
+
+   - TIFR1 (sec. 16.11.8, bit 0 - TOV1)
+       Para limpar a flag escreve-se 1 no bit TOV1:
+       bitWrite(TIFR1, TOV1, 1);       // TIFR1 = 0x01
+       (em polling: while (bitRead(TIFR1, TOV1) == 0); -> espera pelo overflow)
+
+   Resumo:
+       TCCR1A = 0x00 | TCCR1B = 0x05 (CS12:0 = 101) | TCNT1 = 49911 (0xC2F7)
+       TIMSK1 = 0x01 (TOIE1 = 1, so para interrupcoes) | TIFR1 TOV1 limpo (escrever 1)
