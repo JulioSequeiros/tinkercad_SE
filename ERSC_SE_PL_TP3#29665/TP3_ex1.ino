@@ -1,8 +1,11 @@
 //////////////////////////////////////////////////////////////////////////////
 //
-// Ficha Prática 3 7 Seg. Display com Timers
+// Ficha Prática 3 ex1 7 Seg. Display com timers
 //
 //////////////////////////////////////////////////////////////////////////////
+
+#include <avr/io.h>
+#include <avr/interrupt.h>
 
 #define dW digitalWrite
 
@@ -17,7 +20,6 @@
 #define	Btn1 2
 #define	Btn2 3
 
-
 const byte digits[10] = { //Segmentos de cada dígito (0-9), ordem dos bits: DP G F E D C B A
     0b00111111, // 0 -> A B C D E F
     0b00000110, // 1 -> B C
@@ -31,131 +33,106 @@ const byte digits[10] = { //Segmentos de cada dígito (0-9), ordem dos bits: DP 
     0b01101111  // 9 -> A B C D F G
 };
 
-int cnt;
+int cnt=0;
+byte lastBtn1 = 0;               // último estado lido de cada botão
+byte lastBtn2 = 0;
+bool paused = false;             // contagem parada (true) ou a correr
+unsigned int elapsed = 0;        // ms desde o último incremento do cnt
 
 // Pinos pela mesma ordem dos bits (bit 0 = A ... bit 7 = DP)
 const int segPins[8] = {A, B, C, D, E, F, G, DP};
 
 void num2Display(char num){ // Escreve o digito num (0-9) no display
 
-    byte segs;
+    byte segs = (num < 0 || num > 9) ? 0b01000000 : digits[num];
 
-    if (num < 0 || num > 9)
-    segs = 0b01000000; // fora do intervalo -> so o segmento G
-    else
-    segs = digits[num]; // padrao de segmentos do digito
+    byte pb = 0, pd = 0;
 
-    for (int i = 0; i < 8; i++) {
-        //dw(pino,HIGH) coloca a 1 o bit no registo PORTx (seg ON)
-        //dw(pino,LOW) coloca a 0 o bit no registo PORTx (seg OFF)
-        dW(segPins[i], (segs >> i) & 1 ? HIGH : LOW);
+    for (byte i = 0; i < 6; i++){ // A..F -> PB5..PB0 (ordem invertida)
+        if (segs & (1 << i)) pb |= (1 << (5 -i));
     }
-    //  A..F -> pinos 13..8 -> bits PB5..PB0 do registo PORTB
-    //  G, DP -> pinos 7, 6 -> bits PD7, PD6 do registo PORTD
+
+    if (segs & 0x40) pd |= (1 << PD7); // G  -> PD7
+    if (segs & 0x80) pd |= (1 << PD6); // DP -> PD6
+
+    PORTB = (PORTB & ~0x3F) | pb; // só mexe em PB5..PB0
+    PORTD = (PORTD & ~0xC0) | pd; // só mexe em PD7, PD6
 }
 
-// Último estado lido de cada botão (para detetar a transição LOW -> HIGH)
-int lastBtn1State = LOW;
-int lastBtn2State = LOW;
-
-// Contagem parada (true) ou a correr (false)
-bool paused = false;
-
-// Instante (ms) do último incremento do cnt
-unsigned long previousMillis = 0;
-const unsigned long interval = 1000;    // 1 segundo
-
 /*
-    prescale = 64
-    f= 16 mHz
+    Clock = 16 MHz
+    Prescaler = 64
 
-    1ms = 250 ticks
-    16/64= 250 kHz
+    16 000 000 / 64 = 250 000 -> 1 tick = 4 us
+    1ms = 1000/4 = 250 ticks
 
-    O timer 1 faz overflow aos 65336
-    2^16 = 65536
+    2^16 = 65536 <- tempo em que da overflow
+    65536 - 250 = 65286 <- TCNT1 inicial, ao fim do 65286 ticks da overflow
 
  */
 
-void myDelay(unsigned int t) { //espera t milissegundos (polling ao TOV1)
+void myDelay(unsigned int t){
 
-    TCCR1A = 0x00;  // Normal Operation Mode
-    TCCR1B = 0x00;  // Para o timer (sem clock) enquanto configura
+    TCCR1A = 0x00; // Normal Mode
+    TCCR1B = 0x00; // timer parado
 
-    // Prescaler = 64
-    bitWrite(TCCR1B, CS12, 0);
-    bitWrite(TCCR1B, CS11, 1);
-    bitWrite(TCCR1B, CS10, 1);
+    while (t > 0) {
+        TCNT1 = 65286;
+        TIFR1 = (1 << TOV1); //limpa a flag (escreve 1)
 
-    for (unsigned int i= 0; i < t; i++){
-        TCNT1 = 65286;   // 65536 - 250 ticks = 1 ms
-        bitWrite(TIFR1, TOV1, 1);   // limpa a flag do overflow
-        while (bitRead(TIFR1, TOV1) == 0);  // espera pelo overflow
-    }
-    TCCR1B = 0x00;
-}
+        TCCR1B |= (1 << CS11) | (1 << CS10); // CS12:0 = 011 -> prescaler 64
 
+        while (!(TIFR1 & (1 << TOV1))); //polling ate have overflow
 
-void setup(){ 				// Função de Inicialização
-    Serial.begin(9600);		// Serial Port Baud Rate = 9600 bps
-
-    noInterrupts(); // Desativa todas as Interrupts
-
-    pinMode(Btn1, INPUT); // coloca a 0 o bit 2 do registo DDRD (PD2 como INPUT)
-    pinMode(Btn2, INPUT); // coloca a 0 o bit 3 do registo DDRD (PD3 como INPUT)
-
-    for (int i = 0; i < 8; i++) {
-        pinMode(segPins[i], OUTPUT); // coloca a 1 o bit no registo DDRx
-        // pinos 13..8 -> bits do DDRB = 0b00111111
-        // pinos 7, 6 -> bits do DDRD = 0b11000000
+        TCCR1B = 0x00; //para o timer
+        t--;
     }
 
-    num2Display(cnt);
 }
 
-void loop(){
-    num2Display(cnt);
-    myDelay(100);
-    cnt++;
+void setup() 				// Função de Inicialização
+{
+    DDRB |= 0x3F;
+    DDRD |= 0xC0;
+
+    DDRD &= ~((1 << PD2) | (1 << PD3)); // PD2, PD3 como entrada (botoes)
+
+    cli();                  // ex 1.2: SREG.I = 0 -> nenhuma ISR corre (so polling)
+
+    // O simulador do Tinkercad so levanta o TOV1 com TOIE1 = 1.
+    // Com o cli() acima a interrupcao nunca e executada, so a flag e usada.
+    TIMSK1 |= (1 << TOIE1);
+
+    num2Display(cnt); // mostrar o 0 logo no arranque
 }
 
-//void loop(){ 				// Loop de Controlo
-//
-//    // digitalRead(Btn1) lê o bit 2 do registo PIND, digitalRead(Btn2) lê o bit 3
-//    int btn1State = digitalRead(Btn1);
-//    int btn2State = digitalRead(Btn2);
-//
-//    // Botão da esquerda (LOW -> HIGH): reset do cnt
-//    if (btn1State == HIGH && lastBtn1State == LOW) {
-//        cnt = 0;
-//        previousMillis = millis();  // recomeça a contar 1 s a partir do reset
-//        num2Display(cnt);
-//        Serial.println(cnt);
-//    }
-//
-//    // Botão da direita (LOW -> HIGH): para / retoma a contagem
-//    if (btn2State == HIGH && lastBtn2State == LOW) {
-//        paused = !paused;
-//        previousMillis = millis();  // ao retomar, espera 1 s antes do próximo número
-//    }
-//
-//    lastBtn1State = btn1State;
-//    lastBtn2State = btn2State;
-//
-//    // a cada 1 s incrementa o cnt (só se não estiver em pausa)
-//    if (!paused && millis() - previousMillis >= interval) {
-//        previousMillis += interval;
-//        num2Display(cnt);
-//        myDelay(1000);
-//        cnt++;
-//        Serial.println(cnt);
-//    }
-//
-//    //      ex 3.3
-//    //    num2Display(cnt);
-//    //    delay(1000);
-//    //    cnt++;
-//
-//}
+void loop() 				// Loop de Controlo
+{
+    byte btn1 = (PIND >> PD2) & 1; // lê o bit PD2 do registo PIND
+    byte btn2 = (PIND >> PD3) & 1; // lê o bit PD3 do registo PIND
 
+    if (btn1 && !lastBtn1) { //LOW -> HIGH : reset
+    cnt = 0;
+    elapsed = 0;
+    num2Display(cnt);
+}
+    if (btn2 && !lastBtn2){ // LOW -> HIGH : pausa / retoma
+    paused = !paused;
+    elapsed = 0;
+}
+    lastBtn1 = btn1;
+    lastBtn2 = btn2;
 
+    // Fatias de 10 ms: os botoes sao lidos 100x por segundo (nenhum clique se perde).
+    // O elapsed acumula as fatias e so incrementa o cnt aos 1000 ms.
+    myDelay(10);
+
+    if (!paused){
+        elapsed += 10;
+        if (elapsed >= 1000) { // passou 1s
+        elapsed = 0;
+        cnt++;
+        num2Display(cnt);
+    }
+}
+}

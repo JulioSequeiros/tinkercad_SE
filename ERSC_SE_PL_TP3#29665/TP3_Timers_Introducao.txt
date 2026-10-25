@@ -5,8 +5,10 @@
    - Timer/Counter2 (8 bits, com suporte a oscilador assincrono)
 
 2) Qual o registo que pode ser usado para gerar uma interrupcao com origem no Timer1? (sec. 16.5)
-   O registo contador TCNT1 (TCNT1H:TCNT1L, 16 bits). Quando este conta alem do
-   valor maximo (0xFFFF -> 0x0000) e ativada a flag de overflow TOV1 (registo TIFR1).
+   O bit TOV1 (Timer/Counter1 Overflow Flag) do registo TIFR1. Segundo a sec. 16.5,
+   o TOV1 pode ser usado para gerar uma interrupcao da CPU.
+   O TOV1 e colocado a 1 quando o registo contador TCNT1 (TCNT1H:TCNT1L, 16 bits)
+   conta alem do valor maximo (0xFFFF -> 0x0000).
    Se a interrupcao estiver habilitada (bit TOIE1 em TIMSK1 e flag global I do SREG),
    e despoletada a ISR TIMER1_OVF_vect.
 
@@ -22,6 +24,8 @@
    externo no pino T1). Serve para aumentar o periodo maximo que o timer consegue
    medir antes de dar overflow (um timer de 16 bits a 16 MHz sem prescaler
    so consegue 65536/16e6 = 4,096 ms).
+   O Timer0 e o Timer1 partilham o mesmo prescaler (sec. 17: "Timer/Counter0 and
+   Timer/Counter1 Prescalers"), que e um contador livre dentro do chip.
 
 5) Valores dos registos para o Timer1 ter um periodo de overflow de 1 segundo
    (clkI/O = 16 MHz):
@@ -43,6 +47,8 @@
        bitWrite(TCCR1B, CS12, 1);
        bitWrite(TCCR1B, CS11, 0);
        bitWrite(TCCR1B, CS10, 1);
+       (formas equivalentes; a mesma configuracao diretamente por registo:
+        TCCR1B |= (1 << CS12) | (1 << CS10);)
 
    - TCNT1 (sec. 16.11.4)
        TCNT1 = 49911;   // 0xC2F7  (= 65536 - 15625)
@@ -51,9 +57,11 @@
    - TIMSK1 (sec. 16.11.8, bit 0 - TOIE1)
        TOIE1 = 1  -> habilita a interrupcao de overflow do Timer1
        bitWrite(TIMSK1, TOIE1, 1);     // (TIMSK1 = 0x01)
-       (em modo polling, TOIE1 = 0)
+       (em modo polling, teoricamente TOIE1 = 0, porque o TOV1 sobe sempre no overflow.
+        No simulador Tinkercad o TOV1 so sobe com TOIE1 = 1; para a ISR nao correr
+        usa-se cli() -> SREG.I = 0)
 
-   - TIFR1 (sec. 16.11.8, bit 0 - TOV1)
+   - TIFR1 (sec. 16.11.9, bit 0 - TOV1)
        Para limpar a flag escreve-se 1 no bit TOV1:
        bitWrite(TIFR1, TOV1, 1);       // TIFR1 = 0x01
        (em polling: while (bitRead(TIFR1, TOV1) == 0); -> espera pelo overflow)

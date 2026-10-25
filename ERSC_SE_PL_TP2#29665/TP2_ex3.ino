@@ -25,7 +25,6 @@
 #define	Btn1 2
 #define	Btn2 3
 
-
 const byte digits[10] = { //Segmentos de cada dígito (0-9), ordem dos bits: DP G F E D C B A
     0b00111111, // 0 -> A B C D E F
     0b00000110, // 1 -> B C
