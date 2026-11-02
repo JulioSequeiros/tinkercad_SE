@@ -7,7 +7,7 @@
 #define LEDR PB5
 #define LEDG PB4
 #define BTN PD2
-
+#define TCNT1_PRELOAD 49911
 /*
     Clock = 16 MHz
     Prescaler = 1024
@@ -17,7 +17,6 @@
     2^16 = 65536 <- tick em que da overflow
     65536 - 15625 = 49911 <- TCNT1 inicial, ao fim do 49911 ticks da overflow
 */
-#define TCNT1_PRELOAD 49911
 
 enum state {ST_OFF, ST_ON, ST_WARN};
 state Estado;
@@ -47,17 +46,43 @@ void setup() { 	// Função de Inicialização
 
 void loop() {	// Loop de Controlo
     cli();
-    unsigned int bnt = EVENT_BTN;
+    unsigned int btn = EVENT_BTN;
     EVENT_BTN = 0;
     sei();
 
-
+    switch (Estado) {
+        case ST_OFF:
+            if (btn){
+                PORTB |= (1 << LEDR);
+                PORTB &= ~(1 << LEDR);
+                SEGUNDOS = 0;
+                TCNT1 = T1_PRELOAD;
+                TCCR1B = (1 << CS12) | (1 << CS10); //arranca time, 1024
+                Estado = ST_ON;
+            }
+        break;
+        case ST_ON:
+            if (btn || SEGUNDOS >= 6) {
+            PORTB &= ~((1 << LEDG) | (1 << LEDR));
+            TCCR1B = 0;
+            Estado = ST_WARN;
+        }
+        break;
+        case ST_WARN:
+            if (btn || SEGUNDOS >= 6){
+            PORTB &= ~((1 << LEDG) | (1 << LEDR));
+            TCCR1B = 0;
+            Estado = ST_OFF;
+        }
+        break;
+    }
 }
 
 ISR(INT0_vect) {
-
+    evBtn = 1;
 }
 
 ISR(TIMER1_OVF_vect) { // Interrupt Service Routine
-
+    TCNT1 = T1_PRELOAD;
+    SEGUNDOS++;
 }
