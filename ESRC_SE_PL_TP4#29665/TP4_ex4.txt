@@ -1,0 +1,95 @@
+//////////////////////////////////////////////////////////////////////////////
+// Ficha Prática 4 ex4 - 6 LEDs + botão
+// FSM estendida: estados INIT, PISCA_ON, PISCA_OFF + variável idx (LED atual)
+//////////////////////////////////////////////////////////////////////////////
+#include <avr/io.h>
+#include <avr/interrupt.h>
+
+#define BTN PD2                    // INT0 (premido = 1)
+#define LEDS_MASK 0x3F             // PB0..PB5 (pinos 8..13)
+
+// Ordem física da ESQUERDA para a DIREITA (ajustar ao circuito)
+const byte LEDS[6] = { 1 << PB5, 1 << PB4, 1 << PB3, 1 << PB2, 1 << PB1, 1 << PB0 };
+
+enum Estado { INIT, PISCA_ON, PISCA_OFF };
+Estado estado = INIT;
+byte idx = 0;                   // LED atual (0 = esquerda, 5 = direita)
+unsigned long t0 = 0;
+volatile byte evBtn = 0;
+
+/*
+    Base de tempo: Timer1 em CTC, 1 interrupção por ms
+    16 MHz / 64 = 250 000 Hz -> 250 ticks = 1 ms -> OCR1A = 249
+*/
+volatile unsigned long ms_ticks = 0;
+
+ISR(TIMER1_COMPA_vect) {
+    ms_ticks++;
+}
+
+void initTick() {
+    TCCR1A = 0;
+    TCCR1B = (1 << WGM12) | (1 << CS11) | (1 << CS10);   // CTC, prescaler 64
+    OCR1A  = 249;
+    TCNT1  = 0;
+    TIMSK1 = (1 << OCIE1A);
+}
+
+unsigned long tempo_ms() {
+    byte s = SREG;
+    cli();
+    unsigned long t = ms_ticks;
+    SREG = s;
+    return t;
+}
+
+ISR(INT0_vect) { evBtn = 1; }
+
+void setup() {
+    DDRB |= LEDS_MASK;                     // LEDs saída
+    PORTB &= ~LEDS_MASK;
+    DDRD &= ~(1 << BTN);                   // botão entrada
+
+    EICRA = (1 << ISC01) | (1 << ISC00);   // INT0 flanco ascendente
+    EIFR  = (1 << INTF0);
+    EIMSK = (1 << INT0);
+
+    initTick();
+    sei();
+    t0 = tempo_ms();
+}
+
+void loop() {
+    // 1) Entradas
+    cli();
+    byte btn = evBtn; evBtn = 0;
+    sei();
+    unsigned long agora = tempo_ms();
+
+    // 2) Transições
+    switch (estado) {
+        case INIT:                                   // varrimento; botão ignorado
+            if (agora - t0 >= 500) {
+                t0 = agora;
+                if (idx < 5) idx++;                  // próximo LED à direita
+                else         estado = PISCA_OFF;     // idx = 5 -> o mais à direita pisca
+            }
+            break;
+
+        case PISCA_ON:
+        case PISCA_OFF:
+            if (btn) {
+                idx = (idx == 0) ? 5 : idx - 1;      // LED à esquerda (volta ao da direita)
+                estado = PISCA_ON;
+                t0 = agora;
+            } else if (agora - t0 >= 250) {          // 250 ms ligado / 250 ms desligado
+                estado = (estado == PISCA_ON) ? PISCA_OFF : PISCA_ON;
+                t0 = agora;
+            }
+            break;
+    }
+
+    // 3) Saídas (Moore + variável idx)
+    if (estado == PISCA_OFF) PORTB &= ~LEDS_MASK;
+    else                     PORTB = (PORTB & ~LEDS_MASK) | LEDS[idx];
+}

@@ -1,0 +1,102 @@
+//////////////////////////////////////////////////////////////////////////////
+// Ficha Prática 4 ex3 - Semáforo de controlo de velocidade
+// Máquina de Moore com 5 estados: PISCA_ON, PISCA_OFF, VERDE, AMARELO, VERMELHO
+//////////////////////////////////////////////////////////////////////////////
+#include <avr/io.h>
+#include <avr/interrupt.h>
+
+#define VD  (1 << PB3)   // verde    pino 11
+#define AM  (1 << PB4)   // amarelo  pino 12
+#define VM  (1 << PB5)   // vermelho pino 13
+#define LEDS_MASK (VD | AM | VM)
+#define B1 PD2           // INT0 - liga/desliga controlo de velocidade
+#define B2 PD3           // INT1 - veículo em excesso de velocidade
+
+enum Estado { PISCA_ON, PISCA_OFF, VERDE, AMARELO, VERMELHO };
+
+// Saídas de Moore: índice = estado (mesma ordem do enum)
+const byte saida[5] = { AM, 0, VD, AM, VM };
+
+Estado estado = PISCA_ON;          // ao arrancar: controlo desligado
+unsigned long t0 = 0;
+volatile byte evB1 = 0, evB2 = 0;
+
+/*
+    Base de tempo: Timer1 em CTC, 1 interrupção por ms
+    16 MHz / 64 = 250 000 Hz -> 250 ticks = 1 ms -> OCR1A = 249
+*/
+volatile unsigned long ms_ticks = 0;
+
+ISR(TIMER1_COMPA_vect) {
+    ms_ticks++;
+}
+
+void initTick() {
+    TCCR1A = 0;
+    TCCR1B = (1 << WGM12) | (1 << CS11) | (1 << CS10);   // CTC, prescaler 64
+    OCR1A  = 249;
+    TCNT1  = 0;
+    TIMSK1 = (1 << OCIE1A);
+}
+
+unsigned long tempo_ms() {
+    byte s = SREG;
+    cli();
+    unsigned long t = ms_ticks;
+    SREG = s;
+    return t;
+}
+
+ISR(INT0_vect) { evB1 = 1; }   // só marca o evento
+ISR(INT1_vect) { evB2 = 1; }
+
+void setup() {
+    DDRB |= LEDS_MASK;                    // LEDs saída
+    PORTB &= ~LEDS_MASK;
+    DDRD &= ~((1 << B1) | (1 << B2));     // botões entrada
+
+    EICRA = (1 << ISC01) | (1 << ISC00)   // INT0 flanco ascendente
+          | (1 << ISC11) | (1 << ISC10);  // INT1 flanco ascendente
+    EIFR  = (1 << INTF0) | (1 << INTF1);  // limpa flags pendentes
+    EIMSK = (1 << INT0) | (1 << INT1);
+
+    initTick();
+    sei();
+    t0 = tempo_ms();
+}
+
+void loop() {
+    // 1) Entradas (ler + limpar eventos de forma atómica)
+    cli();
+    byte b1 = evB1; evB1 = 0;
+    byte b2 = evB2; evB2 = 0;
+    sei();
+    unsigned long agora = tempo_ms();
+
+    // 2) Transições - B1 tem prioridade sobre todos os outros sinais
+    if (b1) {
+        estado = (estado == PISCA_ON || estado == PISCA_OFF) ? VERDE : PISCA_ON;
+        t0 = agora;
+    } else {
+        switch (estado) {
+            case PISCA_ON:                             // 250 ms aceso
+                if (agora - t0 >= 250) { estado = PISCA_OFF; t0 = agora; }
+                break;
+            case PISCA_OFF:                            // 250 ms apagado
+                if (agora - t0 >= 250) { estado = PISCA_ON;  t0 = agora; }
+                break;
+            case VERDE:
+                if (b2) { estado = AMARELO; t0 = agora; }
+                break;
+            case AMARELO:                              // B2 ignorado
+                if (agora - t0 >= 1000) { estado = VERMELHO; t0 = agora; }
+                break;
+            case VERMELHO:                             // B2 ignorado
+                if (agora - t0 >= 3000) { estado = VERDE; t0 = agora; }
+                break;
+        }
+    }
+
+    // 3) Saídas (Moore) - só altera os bits dos LEDs
+    PORTB = (PORTB & ~LEDS_MASK) | saida[estado];
+}

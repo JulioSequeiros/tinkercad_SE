@@ -1,0 +1,101 @@
+//////////////////////////////////////////////////////////////////////////////
+// Ficha Prática 4 ex1 a) - Máquina de Moore
+// Saídas dependem APENAS do estado atual
+//////////////////////////////////////////////////////////////////////////////
+#include <avr/io.h>
+#include <avr/interrupt.h>
+
+#define LEDR PB5   // led vermelho (pino 13)
+#define LEDG PB3   // led verde    (pino 11)
+#define BTN  PD2   // botão        (pino 2 - INT0)
+
+/*
+    Clock = 16 MHz
+    Prescaler = 1024
+
+    Frequencia = 1 Hz
+    16 000 000 / 1024 * 1 = 15625 -> 1/15 625 = 64 us
+    Timer1 em modo CTC: conta de 0 até OCR1A e volta a 0 (interrupção COMPA)
+    OCR1A = 15625 - 1 = 15624 <- 15625 ticks = 1 s
+*/
+#define OCR1A_1S 15624
+
+enum state {ST_OFF, ST_ON, ST_WARN};
+state Estado;
+
+volatile unsigned int EVENT_BTN = 0; // 1 quando o botão foi pressionado (marcado na ISR)
+volatile unsigned int SEGUNDOS = 0;  // segundos desde que se entrou em ON
+
+// Arranca o Timer1 a contar do zero (chamado ao entrar em ON)
+void timerStart() {
+    TCCR1B = 0;                          // pára o timer
+    TCNT1 = 0;                           // próxima interrupção daqui a 1 s
+    SEGUNDOS = 0;
+    TIFR1 = (1 << OCF1A);                // limpa flag pendente
+    TIMSK1 |= (1 << OCIE1A);             // ativa interrupção compare A
+    TCCR1B = (1 << WGM12) | (1 << CS12) | (1 << CS10);  // CTC, prescaler 1024 -> arranca
+}
+
+// Pára o Timer1 (sem fonte de clock)
+void timerStop() {
+    TCCR1B = 0;
+    TIMSK1 &= ~(1 << OCIE1A);            // desativa interrupção compare A
+}
+
+void setup() { 	// Função de Inicialização
+    cli();   //  Turn off global interrupts
+
+    DDRB |= (1 << LEDR) | (1 << LEDG);       // LEDS como saida
+    PORTB &= ~((1 << LEDR) | (1 << LEDG));   // LEDS apagados
+    DDRD &= ~(1 << BTN);                     // botao como entrada
+
+    EICRA |= (1 << ISC01) | (1 << ISC00);    // INT0 no flanco ascendente
+    EIFR = (1 << INTF0);                     // limpa flag pendente
+    EIMSK |= (1 << INT0);                    // ativa o INT0
+
+    TCCR1A = 0;                // TIMER1 sem PWM
+    TCCR1B = 0;                // timer parado
+    OCR1A = OCR1A_1S;          // 1 s
+    TIMSK1 = 0;                // interrupção só ativada no timerStart()
+
+    Estado = ST_OFF;
+    sei();   	// Turn on global interrupts
+}
+
+void loop() {	// Loop de Controlo
+    // 1) Ler entradas (secção crítica: variáveis de 16 bits partilhadas com ISR)
+    cli();
+    unsigned int btn = EVENT_BTN;
+    EVENT_BTN = 0;
+    unsigned int seg = SEGUNDOS;
+    sei();
+
+    // 2) Transições de estado
+    switch (Estado) {
+        case ST_OFF:
+            if (btn) { Estado = ST_ON; timerStart(); }
+            break;
+        case ST_ON:
+            if (btn)           { Estado = ST_OFF; timerStop(); }
+            else if (seg >= 4) { Estado = ST_WARN; }  // NÃO reinicia o tempo
+            break;
+        case ST_WARN:
+            if (btn || seg >= 6) { Estado = ST_OFF; timerStop(); }
+            break;
+    }
+
+    // 3) Saídas de Moore: dependem SÓ do estado
+    switch (Estado) {
+        case ST_OFF:  PORTB &= ~((1 << LEDG) | (1 << LEDR));         break;
+        case ST_ON:   PORTB = (PORTB | (1 << LEDG)) & ~(1 << LEDR);  break;
+        case ST_WARN: PORTB |= (1 << LEDG) | (1 << LEDR);            break;
+    }
+}
+
+ISR(INT0_vect) {           // flanco ascendente no botão
+    EVENT_BTN = 1;         // só marca o evento; a decisão é feita no loop
+}
+
+ISR(TIMER1_COMPA_vect) {   // 1 compare match = 1 segundo (CTC volta a 0 sozinho)
+    SEGUNDOS++;
+}

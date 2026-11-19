@@ -1,0 +1,96 @@
+//////////////////////////////////////////////////////////////////////////////
+// Ficha Prática 4 ex1 b) - Máquina de Mealy
+// Saídas escritas nas TRANSIÇÕES (ficam memorizadas até à próxima transição)
+//////////////////////////////////////////////////////////////////////////////
+#include <avr/io.h>
+#include <avr/interrupt.h>
+
+#define LEDR PB5   // led vermelho (pino 13)
+#define LEDG PB3   // led verde    (pino 11)
+#define BTN  PD2   // botão        (pino 2 - INT0)
+
+/*
+    Clock = 16 MHz, Prescaler = 1024 -> 15625 ticks = 1 s
+    Timer1 em modo CTC: OCR1A = 15625 - 1 = 15624
+*/
+#define OCR1A_1S 15624
+
+enum state {ST_OFF, ST_ON, ST_WARN};
+state Estado;
+
+volatile unsigned int EVENT_BTN = 0;
+volatile unsigned int SEGUNDOS = 0;
+
+void timerStart() {
+    TCCR1B = 0;
+    TCNT1 = 0;
+    SEGUNDOS = 0;
+    TIFR1 = (1 << OCF1A);
+    TIMSK1 |= (1 << OCIE1A);             // ativa interrupção compare A
+    TCCR1B = (1 << WGM12) | (1 << CS12) | (1 << CS10);  // CTC, prescaler 1024
+}
+
+void timerStop() {
+    TCCR1B = 0;
+    TIMSK1 &= ~(1 << OCIE1A);            // desativa interrupção compare A
+}
+
+void setup() {
+    cli();
+
+    DDRB |= (1 << LEDR) | (1 << LEDG);
+    PORTB &= ~((1 << LEDR) | (1 << LEDG));   // saída inicial (Mealy: tem de ser definida aqui)
+    DDRD &= ~(1 << BTN);
+
+    EICRA |= (1 << ISC01) | (1 << ISC00);    // INT0 flanco ascendente
+    EIFR = (1 << INTF0);
+    EIMSK |= (1 << INT0);
+
+    TCCR1A = 0;
+    TCCR1B = 0;
+    OCR1A = OCR1A_1S;
+    TIMSK1 = 0;                // interrupção só ativada no timerStart()
+
+    Estado = ST_OFF;
+    sei();
+}
+
+void loop() {
+    cli();
+    unsigned int btn = EVENT_BTN;
+    EVENT_BTN = 0;
+    unsigned int seg = SEGUNDOS;
+    sei();
+
+    switch (Estado) {
+        case ST_OFF:
+            if (btn) {                                   // Btn / LedG=1, LedR=0
+                Estado = ST_ON; timerStart();
+                PORTB = (PORTB | (1 << LEDG)) & ~(1 << LEDR);
+            }
+            break;
+        case ST_ON:
+            if (btn) {                                   // Btn / LedG=0, LedR=0
+                Estado = ST_OFF; timerStop();
+                PORTB &= ~((1 << LEDG) | (1 << LEDR));
+            } else if (seg >= 4) {                       // t>=4 / LedG=1, LedR=1
+                Estado = ST_WARN;
+                PORTB |= (1 << LEDG) | (1 << LEDR);
+            }
+            break;
+        case ST_WARN:
+            if (btn || seg >= 6) {                       // Btn v t>=6 / LedG=0, LedR=0
+                Estado = ST_OFF; timerStop();
+                PORTB &= ~((1 << LEDG) | (1 << LEDR));
+            }
+            break;
+    }
+}
+
+ISR(INT0_vect) {
+    EVENT_BTN = 1;
+}
+
+ISR(TIMER1_COMPA_vect) {   // 1 compare match = 1 s (CTC volta a 0 sozinho)
+    SEGUNDOS++;
+}
