@@ -49,7 +49,7 @@ void setup(){
     Serial.println("===== Escolha a cor do LED RGB =====");
     Serial.print("Introduza um numero (0-6): ");
 
-    // Coloca 1 nos pinos 3,5,6 como OUTPUT, os outros pinos coloca a 0 como INPUT
+    // Coloca 1 nos pinos 3,5,6  como OUTPUT, os outros pinos coloca a 0 como INPUT
     DDRD = B1101000;
 }
 
