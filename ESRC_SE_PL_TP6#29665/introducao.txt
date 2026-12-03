@@ -1,0 +1,21 @@
+Qual o tipo de ADC existente no MCU?
+É um ADC de aproximação sucessiva
+
+O resultado da conversão para digital é apresentado com quantos bits?
+Tem um apresentação de 10 bits de resolução
+
+Qual a função do registo ADMUX?
+Seleciona a tensao de refencia nos registos REFS1 e REFS0, o alinhamento de resultado e feito no registo ADLAR e o canal
+entrada analogica e no registo MUX3,MUX2,MUX1 e MUX0.
+
+Qual a função do registo ADCSRA?
+Esta função controla o ADC. Ativa o modulo ADEN e inicia a conversao no registo ADSC, tem uma flag de fim conversao chamada
+ADIF e podemos ativar o auto-trigger com o ADATE, para ativar a interrupcao utilizamos O ADIE e podemos ativar o prescaler
+com o ADPS no bit 2,1,0.
+
+Qual a função do registo DIDR0?
+Desativa o buffer de entrada digital do pinos ADC0 ate ADC5 usados com entrafas analogicas.
+
+Qual a função dos registos ADCH/ADCL? Porque são necessários 2 registos?
+Guardam o resultado da conversao do ADC. São preciso 2 registos porque o resultado tem 10 bits e cada registo so tem 8
+bits, vai ler primeiro o registo ADCL e depois o ADCH.
