@@ -1,0 +1,76 @@
+//////////////////////////////////////////////////////////////////////////////
+// Ficha Prática 4 ex2 - LED + botão (clique curto / clique longo a piscar)
+// Máquina de Moore com 4 estados: IDLE, PRESSED, BLINK_ON, BLINK_OFF
+//////////////////////////////////////////////////////////////////////////////
+#include <avr/io.h>
+#include <avr/interrupt.h>
+
+#define LED PB5          // pino 13  (ajustar ao circuito)
+#define BTN PD2          // pino 2   (premido = 1, pull-down)
+
+enum Estado { IDLE, PRESSED, BLINK_ON, BLINK_OFF };
+Estado estado = IDLE;
+unsigned long t0 = 0;         // instante de entrada no estado atual
+
+/*
+    Base de tempo: Timer1 em CTC, 1 interrupção por ms
+    16 MHz / 64 = 250 000 Hz -> 250 ticks = 1 ms -> OCR1A = 249
+*/
+volatile unsigned long ms_ticks = 0;
+
+ISR(TIMER1_COMPA_vect) {
+    ms_ticks++;
+}
+
+void initTick() {
+    TCCR1A = 0;                                          // sem PWM
+    TCCR1B = (1 << WGM12) | (1 << CS11) | (1 << CS10);   // CTC, prescaler 64
+    OCR1A  = 249;                                        // 250 ticks = 1 ms
+    TCNT1  = 0;
+    TIMSK1 = (1 << OCIE1A);                              // interrupção compare A
+}
+
+unsigned long tempo_ms() {    // leitura atómica (32 bits)
+    byte s = SREG;
+    cli();
+    unsigned long t = ms_ticks;
+    SREG = s;
+    return t;
+}
+
+void setup() {
+    DDRB |=  (1 << LED);         // LED saída
+    PORTB &= ~(1 << LED);        // apagado
+    DDRD &= ~(1 << BTN);         // botão entrada
+    initTick();
+    sei();
+}
+
+void loop() {
+    // 1) Entradas (botão lido por nível -> polling de PIND)
+    byte btn = (PIND & (1 << BTN)) ? 1 : 0;
+    unsigned long agora = tempo_ms();
+
+    // 2) Transições
+    switch (estado) {
+        case IDLE:
+            if (btn) { estado = PRESSED; t0 = agora; }
+            break;
+        case PRESSED:
+            if (!btn)                     estado = IDLE;
+            else if (agora - t0 > 1000) { estado = BLINK_OFF; t0 = agora; }
+            break;
+        case BLINK_ON:                    // 100 ms aceso
+            if (!btn)                     estado = IDLE;
+            else if (agora - t0 >= 100) { estado = BLINK_OFF; t0 = agora; }
+            break;
+        case BLINK_OFF:                   // 100 ms apagado
+            if (!btn)                     estado = IDLE;
+            else if (agora - t0 >= 100) { estado = BLINK_ON; t0 = agora; }
+            break;
+    }
+
+    // 3) Saídas (Moore)
+    if (estado == PRESSED || estado == BLINK_ON) PORTB |=  (1 << LED);
+    else                                          PORTB &= ~(1 << LED);
+}

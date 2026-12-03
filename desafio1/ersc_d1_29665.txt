@@ -1,0 +1,196 @@
+//////////////////////////////////////////////////////////////////////////////
+// Sistemas Embebidos - Desafio 1
+// Data: 11 de Novembro de 2026
+// Nome do aluno: Julio Cesar Durao de Sequeiros 29665
+//
+// Sequências de dígitos hexadecimais num display de 7 segmentos:
+//   - 0 cliques: todos (0..F) | 1 clique: pares | 2 cliques: ímpares
+//   - 3 cliques: volta ao início (todos, a começar em 0)
+//   - cada dígito: 2 s aceso + 1 s apagado
+//   - ponto (DP) pisca a 1 Hz; LED muda de estado a cada clique
+//
+// Máquina de estados: 3 estados (TODOS/PARES/IMPARES), mudam com o botão.
+//   Dentro de cada estado, a variável 'fase' controla o tempo de cada dígito
+//   (2 s aceso / 1 s apagado) e 'digito' guarda o dígito atual.
+//   O DP pisca sozinho (Timer1) e o LED troca a cada clique.
+// Temporização: Timer1 (CTC, 1 ms). Botão: INT0 com debounce na ISR.
+//////////////////////////////////////////////////////////////////////////////
+#include <avr/io.h>
+#include <avr/interrupt.h>
+
+// Configuracao dos pinos
+// Segmentos a..f -> pinos 13..8 = PB5..PB0 (a = PB5, ..., f = PB0)
+#define SEG_AF_MASK 0x3F     // máscara dos 6 bits de PORTB usados (a..f)
+#define SEG_G   PD7          // segmento g  -> pino 7
+#define SEG_DP  PD6          // ponto       -> pino 6
+#define LED     PD3          // LED         -> pino 3
+#define BTN     PD2          // botão       -> pino 2 (INT0), pull-down: premido = 1
+
+// Configuracao de timers
+#define T_MOSTRA_MS   2000   // dígito aceso durante 2 s
+#define T_PAUSA_MS    1000   // intervalo de 1 s entre dígitos
+#define T_DP_MS        500   // DP muda a cada 500 ms -> período 1 s = 1 Hz
+#define DEBOUNCE_MS     50   // tempo mínimo de estabilidade do botão
+
+// Tabela do display
+// bit6 = g | bit5..bit0 = a b c d e f (1 = segmento aceso)
+const unsigned char SEG[16] = {
+    0x3F, 0x18, 0x76, 0x7C,   // 0 1 2 3
+    0x59, 0x6D, 0x6F, 0x38,   // 4 5 6 7
+    0x7F, 0x7D, 0x7B, 0x4F,   // 8 9 A b
+    0x27, 0x5E, 0x67, 0x63    // C d E F
+};
+
+// Configuracao de estados
+enum Estado { TODOS, PARES, IMPARES }; // os 3 estados (mudam com o botão)
+enum Fase { MOSTRA, PAUSA };            // tempo do dígito dentro do estado (não é estado)
+
+// Parâmetros de cada estado (índice = estado)
+const unsigned char PRIMEIRO[3] = { 0, 0, 1 };   // primeiro dígito da sequência
+const unsigned char PASSO[3]    = { 1, 2, 2 };   // incremento entre dígitos
+
+Estado  estado = TODOS;     // estado inicial: todos os dígitos
+Fase    fase   = MOSTRA;
+unsigned char digito = 0;   // dígito atual (0..15)
+unsigned char dp     = 0;   // estado do ponto (0 = apagado)
+unsigned long t0    = 0;    // instante de entrada na fase atual
+unsigned long t0Dp  = 0;    // instante da última mudança do DP
+
+// Variaveis partilhadas com ISR
+volatile unsigned long ms_ticks     = 0;   // contador de milissegundos (Timer1)
+volatile unsigned char evBtn        = 0;   // evento "clique válido" (INT0 -> loop)
+volatile unsigned long tUltimaBorda = 0;   // instante do último flanco do botão
+
+/*
+    Timer1 em modo CTC -> 1 interrupção por ms
+    16 MHz / 64 = 250 000 Hz -> 250 ticks = 1 ms -> OCR1A = 249
+*/
+ISR(TIMER1_COMPA_vect) {
+    ms_ticks++;
+}
+
+/*
+    INT0 - botão com debounce por software.
+    A INT0 dispara em QUALQUER mudança do pino (ISC01:0 = 01), por isso
+    os ressaltos ao premir e ao largar também chegam aqui.
+    Um clique só é válido se:
+      1) o pino esteve estável >= DEBOUNCE_MS (sem flancos antes), e
+      2) o pino está a 1 (é um premir, não um largar).
+    Qualquer flanco (válido ou ressalto) reinicia a janela de estabilidade.
+    Dentro da ISR as interrupções estão desligadas -> ler ms_ticks é atómico.
+*/
+ISR(INT0_vect) {
+    unsigned long agora   = ms_ticks;
+    unsigned char estavel = (agora - tUltimaBorda) >= DEBOUNCE_MS;
+    tUltimaBorda = agora;
+
+    if (estavel && (PIND & (1 << BTN))) {
+        evBtn = 1;                       // só marca o evento; lógica no loop
+    }
+}
+
+// Configura o Timer1 em modo CTC (WGM12), prescaler 64 (CS11|CS10) e OCR1A = 249
+void initTimer1() {
+    TCCR1A = 0;
+    TCCR1B = (1 << WGM12) | (1 << CS11) | (1 << CS10);
+    OCR1A  = 249;
+    TCNT1  = 0;
+    TIMSK1 = (1 << OCIE1A);              // ativa interrupção de comparação A
+}
+
+// Configura a INT0 para disparar em qualquer mudança lógica do pino (ISC01=0, ISC00=1)
+void initINT0() {
+    EICRA = (EICRA & ~((1 << ISC01) | (1 << ISC00))) | (1 << ISC00);
+    EIFR  = (1 << INTF0);                // limpa flag pendente
+    EIMSK |= (1 << INT0);                // ativa INT0
+}
+
+// Lê ms_ticks de forma atómica (32 bits = 4 leituras num AVR de 8 bits)
+unsigned long tempo_ms() {
+    unsigned char s = SREG;              // guarda estado das interrupções
+    cli();
+    unsigned long t = ms_ticks;
+    SREG = s;                            // repõe estado anterior
+    return t;
+}
+
+// Escreve um padrão de segmentos + ponto no display
+// Só altera os bits do display (não mexe no LED nem no botão)
+void escreveDisplay(unsigned char padrao, unsigned char ponto) {
+    PORTB = (PORTB & ~SEG_AF_MASK) | (padrao & SEG_AF_MASK);   // a..f
+
+    if (padrao & 0x40) PORTD |=  (1 << SEG_G);                 // g
+    else               PORTD &= ~(1 << SEG_G);
+
+    if (ponto) PORTD |=  (1 << SEG_DP);                        // DP
+    else       PORTD &= ~(1 << SEG_DP);
+}
+
+void setup() {
+    // Saídas: segmentos a..f, g, DP e LED
+    DDRB |= SEG_AF_MASK;
+    DDRD |= (1 << SEG_G) | (1 << SEG_DP) | (1 << LED);
+    // Entrada: botão (sem pull-up interno - o circuito tem pull-down externo)
+    DDRD  &= ~(1 << BTN);
+    PORTD &= ~(1 << BTN);
+
+    // Tudo apagado no arranque (LED inicialmente apagado)
+    PORTB &= ~SEG_AF_MASK;
+    PORTD &= ~((1 << SEG_G) | (1 << SEG_DP) | (1 << LED));
+
+    initTimer1();
+    initINT0();
+    sei();                               // ativa interrupções globais
+
+    t0 = t0Dp = tempo_ms();
+}
+
+// Loop de controlo onde faz o seguinte: Entradas -> Transições -> Saídas
+void loop() {
+    // 1) Entradas: ler e limpar o evento do botão de forma atómica
+    cli();
+    unsigned char btn = evBtn;
+    evBtn = 0;
+    sei();
+    unsigned long agora = tempo_ms();
+
+    // 2) Transições
+    if (btn) {
+        // Botão tem prioridade: passa ao estado seguinte e recomeça a sequência
+        PORTD ^= (1 << LED);                   // LED troca de estado (Mealy)
+        estado = (Estado)((estado + 1) % 3);   // TODOS -> PARES -> IMPARES -> TODOS
+        digito = PRIMEIRO[estado];             // reinicia contagem (0 ou 1)
+        fase   = MOSTRA;
+        t0     = agora;
+    } else {
+        switch (fase) {
+            case MOSTRA:                       // dígito aceso 2 s
+                if (agora - t0 >= T_MOSTRA_MS) {
+                    fase = PAUSA;
+                    t0 = agora;
+                }
+                break;
+
+            case PAUSA:                        // display apagado 1 s
+                if (agora - t0 >= T_PAUSA_MS) {
+                    // Próximo dígito; & 0x0F faz a volta automática:
+                    // todos 15+1 -> 0 | pares 14+2 -> 0 | ímpares 15+2 -> 1
+                    digito = (digito + PASSO[estado]) & 0x0F;
+                    fase = MOSTRA;
+                    t0 = agora;
+                }
+                break;
+        }
+    }
+
+    // Ponto (DP): alterna a cada 500 ms (1 Hz), em qualquer estado
+    if (agora - t0Dp >= T_DP_MS) {
+        dp ^= 1;
+        t0Dp += T_DP_MS;                       // += evita acumular atrasos
+    }
+
+    // 3) Saídas (Moore): o display depende só da fase e do dígito
+    escreveDisplay((fase == MOSTRA) ? SEG[digito] : 0, dp);
+}
+
+// Fim
